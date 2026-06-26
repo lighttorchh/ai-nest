@@ -1,0 +1,62 @@
+version: '3.8'
+
+services:
+  database:
+    image: postgres:15
+    container_name: sawit_db
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password123
+      POSTGRES_DB: sawit_monitoring
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: always
+
+  # AI Worker 1: Khusus Ekologi (BirdNET)
+  ai_birdnet:
+    build: ./ai_birdnet
+    container_name: sawit_ai_birdnet
+    volumes:
+      - shared_audio:/app/shared_audio
+    expose:
+      - "8001"
+    restart: always
+
+  # AI Worker 2: Khusus Keamanan & Satwa Besar (CNN)
+  ai_anomaly:
+    build: ./ai_anomaly
+    container_name: sawit_ai_anomaly
+    volumes:
+      - shared_audio:/app/shared_audio
+    expose:
+      - "8002"
+    restart: always
+
+  # Core Backend: Java Spring Boot
+  core_backend:
+    build: ./back-end
+    container_name: sawit_node_backend
+    ports:
+      - "8088:8080"
+    environment:
+      - DB_HOST=database
+      - DB_PORT=5432
+      - DB_USER=admin
+      - DB_PASS=password123
+      - DB_NAME=sawit_monitoring
+      - BIRDNET_API_URL=http://ai_birdnet:8001/analyze/bird
+      - ANOMALY_API_URL=http://ai_anomaly:8002/analyze/anomaly
+      - AUDIO_STORAGE_PATH=/app/shared_audio
+    volumes:
+      - shared_audio:/app/shared_audio
+    depends_on:
+      - database
+      - ai_birdnet
+      - ai_anomaly
+    restart: always
+
+volumes:
+  pgdata:
+  shared_audio: # Shared drive antara Spring Boot dan AI Workers
